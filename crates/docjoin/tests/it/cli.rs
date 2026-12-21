@@ -1,5 +1,4 @@
 //! Smoke test of the shell: a real git repo, a fragment, `--check`, then `--write`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use craft_docjoin::{Config, Log, Table, cli};
 use std::path::Path;
@@ -260,5 +259,35 @@ fn migrate_keeps_a_different_fragment_of_its_name() {
     cli::run(root, &CFG, &args(&["migrate", "main", "pr", "5-x"])).unwrap();
     cli::run(root, &CFG, &args(&["migrate", "main", "pr", "5-x"])).unwrap();
     assert_eq!(std::fs::read_to_string(root.join("docs/progress.d/5-x.md")).unwrap(), "- 2026-02-02: from the pr\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A cutover or migrate stopped between writing and renaming leaves `<path>.docjoin-tmp` in a
+/// scanned folder. The next fold and check skip it with a warning instead of failing on it.
+#[test]
+fn a_leftover_temp_file_does_not_block_the_fold() {
+    let dir = repo("tmp");
+    let root = dir.as_path();
+    write(root, "ROADMAP.md", ROADMAP);
+    write(root, "docs/gaps.md", "## Ranked\n\n| # | Gap |\n|---|---|\n| 1 | One |\n");
+    write(root, "docs/gaps.d/1-one.md", "---\ngap: One\n---\n");
+    write(root, "docs/gaps.d/README.md", "how\n");
+    write(root, "docs/progress.d/README.md", "how\n");
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base"]);
+    git(root, &["checkout", "-q", "-b", "pr"]);
+    write(root, "docs/progress.d/7-thing.md", "- 2026-02-02: thing\n");
+    git(root, &["add", "-A"]);
+    git_at(root, "2026-02-02T12:00:00Z", &["commit", "-q", "-m", "pr"]);
+    write(root, "docs/gaps.d/2-two.md.docjoin-tmp", "---\ngap: Two\n");
+    write(root, "docs/progress.d/8-other.md.docjoin-tmp", "- half\n");
+
+    cli::run(root, &CFG, &args(&["--check", "--base", "main"])).unwrap();
+    cli::run(root, &CFG, &args(&["--write"])).unwrap();
+    let roadmap = std::fs::read_to_string(root.join("ROADMAP.md")).unwrap();
+    assert!(roadmap.contains("- 2026-02-02: thing\n"), "{roadmap}");
+    assert!(!roadmap.contains("half"), "{roadmap}");
+    let gaps = std::fs::read_to_string(root.join("docs/gaps.md")).unwrap();
+    assert!(!gaps.contains("Two"), "{gaps}");
     let _ = std::fs::remove_dir_all(&dir);
 }

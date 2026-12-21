@@ -1,6 +1,5 @@
 //! `--check` in GitHub Actions on a pull request's merge commit, checked out the way
 //! `actions/checkout` does it: one commit deep, so `HEAD^1` (the base) is not there yet.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use craft_docjoin::{Config, Log, cli};
 use std::path::{Path, PathBuf};
@@ -81,7 +80,7 @@ fn check_in_ci(hand: bool) -> String {
     let top = std::env::temp_dir().join(format!("docjoin-ci-shallow-{}-{hand}", std::process::id()));
     let ci = ci_checkout(&top, hand);
     let mut child = Command::new(std::env::current_exe().unwrap());
-    child.args(["--exact", "check_in_ci_child", "--include-ignored", "--nocapture"]).env("GITHUB_ACTIONS", "true").env(CI_DIR, &ci);
+    child.args(["--exact", "review_cli::check_in_ci_child", "--include-ignored", "--nocapture"]).env("GITHUB_ACTIONS", "true").env(CI_DIR, &ci);
     if hand {
         child.env(CI_HAND, "1");
     }
