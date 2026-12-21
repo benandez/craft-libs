@@ -18,6 +18,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
+/// What `write_file` appends to a path for the file it renames into place.
+const TMP_SUFFIX: &str = ".docjoin-tmp";
+
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git").arg("-C").arg(root).args(args).output().map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
@@ -95,7 +98,14 @@ fn working(root: &Path, cfg: &Config) -> Result<Vec<File>, String> {
             for entry in std::fs::read_dir(&full).map_err(|e| format!("{p}: {e}"))? {
                 let entry = entry.map_err(|e| format!("{p}: {e}"))?;
                 if entry.file_type().map_err(|e| format!("{p}: {e}"))?.is_file() {
-                    names.push(format!("{p}/{}", entry.file_name().to_string_lossy()));
+                    let name = format!("{p}/{}", entry.file_name().to_string_lossy());
+                    // Left by a write stopped before its rename (`write_file`): not an item or a
+                    // fragment, so it would fail every later fold until deleted by hand.
+                    if name.ends_with(TMP_SUFFIX) {
+                        eprintln!("warning: {name}: left over from an interrupted write; skipped, delete it");
+                        continue;
+                    }
+                    names.push(name);
                 }
                 if names.len() > MAX_FILES * 4 {
                     return Err(format!("{p}: too many files"));
@@ -153,7 +163,7 @@ fn write_file(root: &Path, path: &str, text: &str) -> Result<(), String> {
         return Err(format!("{path}: is read-only"));
     }
     let mut tmp = full.clone().into_os_string();
-    tmp.push(".docjoin-tmp");
+    tmp.push(TMP_SUFFIX);
     let tmp = std::path::PathBuf::from(tmp);
     let done = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &full));
     if done.is_err() {
