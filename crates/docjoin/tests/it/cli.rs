@@ -1,5 +1,4 @@
 //! Smoke test of the shell: a real git repo, a fragment, `--check`, then `--write`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use craft_docjoin::{Config, Log, Table, cli};
 use std::path::Path;
